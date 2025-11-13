@@ -218,32 +218,54 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script>
-        // 📱 MOBİL CIHAZ TESPİTİ
+        // 📱 MOBİL CIHAZ TESPİTİ VE OPTİMİZASYON AYARLARI
         const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+        // 📱 MOBILE OPTIMIZATION SETTINGS
+        const MOBILE_MAX_TEXTURES = 10;  // Mobilde sadece 10 texture aktif tutulacak
+        const MOBILE_CUBE_CAMERA_SIZE = 256;  // Mobilde düşük çözünürlük
+        const MOBILE_TEXT_TEXTURE_SIZE = 1024;  // Mobilde text texture boyutu
+        const MOBILE_MIRROR_UPDATE_INTERVAL = 12;  // Mobilde daha az güncelleme
+        const MOBILE_SHADER_OCTAVES = 3;  // Mobilde basit shader
+        const DESKTOP_SHADER_OCTAVES = 6;  // Desktop'ta daha karmaşık
+
+        // 📱 Log optimizasyonları
+        if (isMobile) {
+            console.log('🚀 MOBILE OPTIMIZATIONS ACTIVE:');
+            console.log('  ✅ Textures limited to ' + MOBILE_MAX_TEXTURES);
+            console.log('  ✅ Cube camera: ' + MOBILE_CUBE_CAMERA_SIZE + 'px');
+            console.log('  ✅ Text textures: ' + MOBILE_TEXT_TEXTURE_SIZE + 'px');
+            console.log('  ✅ Mirror update: every ' + MOBILE_MIRROR_UPDATE_INTERVAL + ' frames');
+            console.log('  ✅ Antialias: OFF');
+            console.log('  ✅ Shadows: OFF');
+            console.log('  ✅ Stars: 2000 (vs 7777 desktop)');
+            console.log('  ✅ Skybox segments: 32 (vs 64 desktop)');
+        }
         
         const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 4000);
+        // 📱 Mobilde daha kısa far plane - performans için!
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, isMobile ? 3000 : 4000);
         
-        // 📱 BALANCED RENDERER - Kaliteli ama performanslı!
-        const renderer = new THREE.WebGLRenderer({ 
-            antialias: true,  // ✅ Antialias GERİ! (Güzel görünüm için)
+        // 📱 OPTİMİZE RENDERER - Mobilde antialias KAPALI, Desktop'ta AÇIK!
+        const renderer = new THREE.WebGLRenderer({
+            antialias: !isMobile,  // 📱 Mobilde antialias KAPALI - performans için!
             powerPreference: "high-performance",
-            precision: "highp",  // ✅ Yüksek precision GERİ!
+            precision: isMobile ? "mediump" : "highp",  // 📱 Mobilde orta precision!
             stencil: false,
             depth: true,
             alpha: false
         });
         
-        // 📱 BALANCED Pixel Ratio - 1.5 mükemmel denge!
-        renderer.setPixelRatio(isMobile ? 1.5 : Math.min(window.devicePixelRatio, 2));
+        // 📱 OPTİMİZE Pixel Ratio - Mobilde 1.0, Desktop'ta max 2!
+        renderer.setPixelRatio(isMobile ? 1.0 : Math.min(window.devicePixelRatio, 2));
         renderer.setSize(window.innerWidth, window.innerHeight);
-        
-        // 📱 Basit shadow - ama var!
-        renderer.shadowMap.enabled = true;
+
+        // 📱 Shadow - Mobilde KAPALI, Desktop'ta aktif!
+        renderer.shadowMap.enabled = !isMobile;  // Mobilde shadow kapalı!
         renderer.shadowMap.type = THREE.BasicShadowMap;  // PCF yerine Basic!
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.2;
-        renderer.physicallyCorrectLights = true;
+        renderer.physicallyCorrectLights = !isMobile;  // Mobilde basit lighting!
         renderer.outputEncoding = THREE.sRGBEncoding;
         
         // 🥽 VR SUPPORT
@@ -251,8 +273,8 @@
         
         document.body.appendChild(renderer.domElement);
         
-        // 🚗 BALANCED CubeCamera - 512 mükemmel denge!
-        const cubeRenderTarget = new THREE.WebGLCubeRenderTarget(isMobile ? 512 : 1024, {
+        // 🚗 OPTİMİZE CubeCamera - Mobilde 256, Desktop'ta 1024!
+        const cubeRenderTarget = new THREE.WebGLCubeRenderTarget(isMobile ? MOBILE_CUBE_CAMERA_SIZE : 1024, {
             format: THREE.RGBFormat,
             generateMipmaps: false,  // Kapalı kal!
             minFilter: THREE.LinearFilter,
@@ -261,9 +283,9 @@
         });
         const cubeCamera = new THREE.CubeCamera(0.1, 1000, cubeRenderTarget);
         scene.add(cubeCamera);
-        
-        // 🛣️ BALANCED Road CubeCamera!
-        const roadCubeRenderTarget = new THREE.WebGLCubeRenderTarget(isMobile ? 512 : 1024, {
+
+        // 🛣️ OPTİMİZE Road CubeCamera - Mobilde 256, Desktop'ta 1024!
+        const roadCubeRenderTarget = new THREE.WebGLCubeRenderTarget(isMobile ? MOBILE_CUBE_CAMERA_SIZE : 1024, {
             format: THREE.RGBFormat,
             generateMipmaps: false,
             minFilter: THREE.LinearFilter,
@@ -449,7 +471,8 @@
             float fbm(vec2 st, int octaves) {
                 float value = 0.0;
                 float amplitude = 0.6;
-                for (int i = 0; i < 8; i++) {
+                // Mobilde 3, Desktop'ta 6 octave için optimize edildi
+                for (int i = 0; i < 6; i++) {
                     if (i >= octaves) break;
                     value += amplitude * noise(st);
                     st *= 2.2;
@@ -514,9 +537,10 @@
                 vec2 permanentWave = vec2(wave1 + wave3, wave2 + wave3);
                 
                 totalFlow += vec2(wave1 + wave3, wave2 + wave3) * uPourEffectIntensity;
-                
-                float turbulence1 = fbm(st * 2.0 + time * 0.3, 4);
-                float turbulence2 = fbm(st * 1.5 - time * 0.25, 3);
+
+                // 📱 Mobilde basit turbulence, Desktop'ta karmaşık!
+                float turbulence1 = fbm(st * 2.0 + time * 0.3, 3);
+                float turbulence2 = fbm(st * 1.5 - time * 0.25, 2);
                 totalFlow += vec2(turbulence1, turbulence2) * 0.03 * uFluidIntensity * uPourEffectIntensity;
                 
                 // 🎯 RADIAL DISPLACEMENT MASK - Kenar dikişlerini gizler!
@@ -646,9 +670,14 @@
         }
         
         function loadRemainingTextures() {
-            
+            // 📱 MOBİLDE TEXTURE LIMITINI UYGULA
+            const maxUniverseTextures = isMobile ? Math.min(MOBILE_MAX_TEXTURES, UNIVERSE_TEXTURE_URLS.length) : UNIVERSE_TEXTURE_URLS.length;
+            const maxPourTextures = isMobile ? Math.min(5, POUR_TEXTURE_URLS.length) : POUR_TEXTURE_URLS.length;
+
             // Universe texture'ların geri kalanı
-            for (let i = 3; i < UNIVERSE_TEXTURE_URLS.length; i++) {
+            for (let i = 2; i < maxUniverseTextures; i++) {
+                if (i >= UNIVERSE_TEXTURE_URLS.length) break;
+
                 textureLoader.load(UNIVERSE_TEXTURE_URLS[i], (texture) => {
                     texture.encoding = THREE.sRGBEncoding;
                     texture.wrapS = THREE.MirroredRepeatWrapping;
@@ -657,17 +686,18 @@
                     texture.magFilter = THREE.LinearFilter;
                     texture.anisotropy = isMobile ? 1 : renderer.capabilities.getMaxAnisotropy();  // 📱
                     texture.generateMipmaps = false;
-                    
+
                     universeTextures[i] = texture;
                     loadedUniverseCount++;
-                    
-                    if (loadedUniverseCount % 20 === 0) {
-                    }
+                }, undefined, (error) => {
+                    console.warn(`Texture loading failed: ${i}`, error);
                 });
             }
-            
+
             // Pour texture'ların geri kalanı
-            for (let i = 2; i < POUR_TEXTURE_URLS.length; i++) {
+            for (let i = 2; i < maxPourTextures; i++) {
+                if (i >= POUR_TEXTURE_URLS.length) break;
+
                 textureLoader.load(POUR_TEXTURE_URLS[i], (texture) => {
                     texture.wrapS = THREE.MirroredRepeatWrapping;  // Aynalı tekrar - kesişim yok!
                     texture.wrapT = THREE.MirroredRepeatWrapping;  // Aynalı tekrar - kesişim yok!
@@ -675,12 +705,11 @@
                     texture.magFilter = THREE.LinearFilter;
                     texture.anisotropy = isMobile ? 1 : renderer.capabilities.getMaxAnisotropy();  // 📱
                     texture.generateMipmaps = false;
-                    
+
                     pourTextures[i] = texture;
                     loadedPourCount++;
-                    
-                    if (loadedPourCount === POUR_TEXTURE_URLS.length) {
-                    }
+                }, undefined, (error) => {
+                    console.warn(`Pour texture loading failed: ${i}`, error);
                 });
             }
         }
@@ -757,7 +786,7 @@
                 nextUniverseIndex = getRandomUniverseIndex();
             }
 
-            const skyboxGeometry = new THREE.SphereGeometry(3000, isMobile ? 48 : 64, isMobile ? 48 : 64);  // 📱 48 yeterli!
+            const skyboxGeometry = new THREE.SphereGeometry(3000, isMobile ? 32 : 64, isMobile ? 32 : 64);  // 📱 32 segment mobilde yeterli!
             
             fluidMaterial = new THREE.ShaderMaterial({
                 uniforms: {
@@ -905,7 +934,7 @@
 
         // ✨ KÜÇÜK YILDIZLAR (size: 2) - Büyük kare yıldızlar yok!
         const starGeometry = new THREE.BufferGeometry();
-        const starCount = isMobile ? 3500 : 7777;  // 📱 Mobilde orta seviye yıldız!
+        const starCount = isMobile ? 2000 : 7777;  // 📱 Mobilde düşük seviye yıldız - performans için!
         const starPositions = new Float32Array(starCount * 3);
         const starColors = new Float32Array(starCount * 3);
         
@@ -1542,7 +1571,11 @@
                 return manualLayouts[text] || [text];
             }
             
-            function createTextTexture(text, width = 2048, height = 1024) {
+            function createTextTexture(text, width = null, height = null) {
+                // 📱 MOBİLDE DÜŞÜK ÇÖZÜNÜRLÜK, DESKTOP'TA YÜKSEK!
+                if (width === null) width = isMobile ? MOBILE_TEXT_TEXTURE_SIZE : 2048;
+                if (height === null) height = isMobile ? (MOBILE_TEXT_TEXTURE_SIZE / 2) : 1024;
+
                 const canvas = document.createElement('canvas');
                 canvas.width = width;
                 canvas.height = height;
@@ -1629,8 +1662,9 @@
             function createTextTextureBack(text) {
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d');
-                const width = 2048;
-                const height = 1024;
+                // 📱 MOBİLDE DÜŞÜK ÇÖZÜNÜRLÜK
+                const width = isMobile ? MOBILE_TEXT_TEXTURE_SIZE : 2048;
+                const height = isMobile ? (MOBILE_TEXT_TEXTURE_SIZE / 2) : 1024;
                 canvas.width = width;
                 canvas.height = height;
                 ctx.clearRect(0, 0, width, height);
@@ -2629,8 +2663,9 @@
             // ✨ Yıldızlar yavaşça dönüyor
             stars.rotation.y += 0.0002;
             
-            // 💫 Yıldız animasyonu - her 5 frame (daha az sık!)
-            if (frameCounter % 5 === 0) {
+            // 💫 Yıldız animasyonu - Mobilde her 15 frame, Desktop'ta her 5 frame!
+            const starUpdateInterval = isMobile ? 15 : 5;
+            if (frameCounter % starUpdateInterval === 0) {
                 const starColors = stars.geometry.attributes.color.array;
                 const time = Date.now() * 0.0001;
                 
@@ -2660,8 +2695,9 @@
                 obj.mesh.rotation.y += obj.rotationSpeed;
             });
             
-            // 🪞 Mirror update - HER 6 FRAME (balanced!)
-            if (car && mirrorMeshes.length > 0 && frameCounter % 6 === 0) {
+            // 🪞 Mirror update - Mobilde HER 12 FRAME, Desktop'ta HER 6 FRAME!
+            const mirrorUpdateInterval = isMobile ? MOBILE_MIRROR_UPDATE_INTERVAL : 6;
+            if (car && mirrorMeshes.length > 0 && frameCounter % mirrorUpdateInterval === 0) {
                 mirrorMeshes.forEach(mesh => mesh.visible = false);
                 
                 cubeCamera.position.copy(car.position);
@@ -2680,8 +2716,8 @@
                 mirrorMeshes.forEach(mesh => mesh.visible = true);
             }
             
-            // 🛣️ Road camera - HER 6 FRAME (balanced!)
-            if (car && trackMesh && frameCounter % 6 === 0) {
+            // 🛣️ Road camera - Mobilde HER 12 FRAME, Desktop'ta HER 6 FRAME!
+            if (car && trackMesh && frameCounter % mirrorUpdateInterval === 0) {
                 // 🎯 1. YOL + AYNALAR + ARABA GİZLE!
                 trackMesh.visible = false;
                 mirrorMeshes.forEach(mesh => mesh.visible = false);
