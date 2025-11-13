@@ -188,7 +188,7 @@
     </style>
 </head>
 <body>
-    <div id="loading">Welcome to Su Su Land!<br>ARE YOU READY?</div>
+    <div id="loading" style="display: none;"></div>
 
     <!-- 📱 MOBİL KONTROLLER -->
     <div class="mobile-controls">
@@ -449,7 +449,7 @@
             float fbm(vec2 st, int octaves) {
                 float value = 0.0;
                 float amplitude = 0.6;
-                for (int i = 0; i < 8; i++) {
+                for (int i = 0; i < 6; i++) {
                     if (i >= octaves) break;
                     value += amplitude * noise(st);
                     st *= 2.2;
@@ -480,6 +480,37 @@
                     color.b += coolness * 0.3;
                     color.g += coolness * 0.1;
                 }
+                return clamp(color, 0.0, 1.0);
+            }
+
+            // Atmosferik renk tonları ekle
+            vec3 enhanceAtmosphere(vec3 color, vec2 uv, float time) {
+                // Dikey gradyan (gökyüzü efekti)
+                float verticalGradient = smoothstep(0.0, 1.0, uv.y);
+
+                // Horizon renkleri (turuncu-pembe tonlar)
+                vec3 horizonColor = vec3(1.0, 0.7, 0.5) * (1.0 - verticalGradient);
+
+                // Zenit renkleri (derin mavi tonlar)
+                vec3 zenithColor = vec3(0.3, 0.5, 0.8) * verticalGradient;
+
+                // Dinamik gün batımı efekti
+                float sunsetInfluence = sin(time * 0.1) * 0.5 + 0.5;
+                vec3 sunsetGlow = vec3(1.0, 0.4, 0.2) * sunsetInfluence * (1.0 - verticalGradient);
+
+                // Bulut tonları (yumuşak gradyanlar)
+                float cloudNoise = fbm(uv * 3.0 + time * 0.05, 2);
+                vec3 cloudTint = vec3(0.9, 0.95, 1.0) * cloudNoise * 0.2;
+
+                // Atmosferik saçılma (Rayleigh benzeri)
+                vec3 skyScatter = vec3(0.4, 0.6, 0.9) * (1.0 - abs(verticalGradient - 0.5) * 2.0) * 0.15;
+
+                // Tüm tonları birleştir
+                color = color + horizonColor * 0.15 + zenithColor * 0.12 + sunsetGlow * 0.1 + cloudTint + skyScatter;
+
+                // Kontrast ve doygunluk artırma
+                color = mix(vec3(dot(color, vec3(0.299, 0.587, 0.114))), color, 1.15);
+
                 return clamp(color, 0.0, 1.0);
             }
             
@@ -514,9 +545,9 @@
                 vec2 permanentWave = vec2(wave1 + wave3, wave2 + wave3);
                 
                 totalFlow += vec2(wave1 + wave3, wave2 + wave3) * uPourEffectIntensity;
-                
-                float turbulence1 = fbm(st * 2.0 + time * 0.3, 4);
-                float turbulence2 = fbm(st * 1.5 - time * 0.25, 3);
+
+                float turbulence1 = fbm(st * 2.0 + time * 0.3, 3);
+                float turbulence2 = fbm(st * 1.5 - time * 0.25, 2);
                 totalFlow += vec2(turbulence1, turbulence2) * 0.03 * uFluidIntensity * uPourEffectIntensity;
                 
                 // 🎯 RADIAL DISPLACEMENT MASK - Kenar dikişlerini gizler!
@@ -557,7 +588,10 @@
                 }
                 
                 vec3 finalColor = applyColorTemp(originalColor.rgb, uColorTemp);
-                
+
+                // Atmosferik renk tonları ekle
+                finalColor = enhanceAtmosphere(finalColor, st, time);
+
                 gl_FragColor = vec4(finalColor, originalColor.a);
             }
         `;
@@ -757,7 +791,7 @@
                 nextUniverseIndex = getRandomUniverseIndex();
             }
 
-            const skyboxGeometry = new THREE.SphereGeometry(3000, isMobile ? 48 : 64, isMobile ? 48 : 64);  // 📱 48 yeterli!
+            const skyboxGeometry = new THREE.SphereGeometry(3000, isMobile ? 32 : 48, isMobile ? 32 : 48);  // Optimize edildi!
             
             fluidMaterial = new THREE.ShaderMaterial({
                 uniforms: {
@@ -1373,11 +1407,10 @@
                 checkAllLoaded();
             },
             (xhr) => {
-                const percent = Math.round(xhr.loaded / xhr.total * 100);
-                document.getElementById('loading').innerHTML = 'Welcome to Su Su Land!<br>ARE YOU READY?<br><br>' + percent + '%';
+                // Loading progress (silent)
             },
             (error) => {
-                document.getElementById('loading').innerHTML = 'Welcome to Su Su Land!<br>Loading Error...';
+                // Loading error (silent)
                 // 📱 Hata olsa bile devam edelim
                 assetsLoaded.track = true;
                 checkAllLoaded();
